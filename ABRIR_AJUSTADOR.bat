@@ -1,6 +1,12 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist "%LOCALAPPDATA%\Programs\AjustadorExcel\runtime\python.exe" (
+    "%LOCALAPPDATA%\Programs\AjustadorExcel\runtime\python.exe" main.py
+    if errorlevel 1 goto :falha
+    exit /b 0
+)
 call "scripts\PREPARAR_PYTHON.bat"
 if errorlevel 1 goto :falha
 
@@ -22,3 +28,4 @@ echo Nao foi possivel abrir o Ajustador Excel.
 :pausar
 pause
 exit /b 1
+

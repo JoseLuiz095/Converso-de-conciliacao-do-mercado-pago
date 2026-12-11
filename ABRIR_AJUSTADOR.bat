@@ -27,4 +27,3 @@ echo Nao foi possivel abrir o Ajustador Excel.
 :pausar
 pause
 exit /b 1
-

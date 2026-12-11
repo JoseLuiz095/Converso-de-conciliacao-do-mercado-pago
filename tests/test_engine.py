@@ -19,7 +19,7 @@ class ExcelAdjustmentsTest(unittest.TestCase):
         self.output = self.input.with_name('saida.xlsx')
         self.book = Workbook()
         self.sheet = self.book.active
-        self.sheet.append(['Tipo de opera��o', 'Opera��o relacionada', 'Valor', 'N�mero do movimento'])
+        self.sheet.append(['Tipo de operação', 'Operação relacionada', 'Valor', 'Número do movimento'])
 
     def load(self, rows):
         for row in rows:
@@ -109,8 +109,8 @@ class ExcelAdjustmentsTest(unittest.TestCase):
             (rule.destination, 101, -20, 'destino1'),
             (rule.source, '303', -7, 'sem destino'),
             (rule.destination, '404', -10, 'sem origem'),
-            (rule.source, None, -3, 'sem refer�ncia'),
-            (rule.destination, '', -100, 'sem refer�ncia'),
+            (rule.source, None, -3, 'sem referência'),
+            (rule.destination, '', -100, 'sem referência'),
         ])
         results = adjustment.preview([rule])
         self.assertEqual({r.operation: r.change.total for r in results if r.change},
@@ -134,4 +134,3 @@ class ExcelAdjustmentsTest(unittest.TestCase):
             rule_store.save_rules([rule])
             self.assertEqual(rule_store.load_rules(), [rule])
             self.assertNotIn('operation', json.loads(config.read_text(encoding='utf-8'))[0])
-

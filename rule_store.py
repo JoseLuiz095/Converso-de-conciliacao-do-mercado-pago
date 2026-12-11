@@ -30,4 +30,3 @@ def save_rules(rules):
         path.replace(CONFIG)
     finally:
         path.unlink(missing_ok=True)
-

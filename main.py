@@ -99,7 +99,7 @@ class App:
         header.pack(fill='x')
         label(header, 'Ajustador Excel', size=21, bold=True, fg=SURFACE, bg=NAVY).pack(side='left')
         label(header, f'v{VERSION}', size=9, fg='#c9dae7', bg=NAVY).pack(side='left', padx=(12, 0))
-        self.update = ttk.Button(header, text='Buscar atualiza��o', command=self.handle_update)
+        self.update = ttk.Button(header, text='Buscar atualização', command=self.handle_update)
         if INSTALLED:
             self.update.pack(side='right')
             self.check_update()
@@ -137,7 +137,7 @@ class App:
         listing.pack(fill='both', expand=True, padx=8)
         self.rule_list = ttk.Treeview(listing, columns=columns, show='headings', selectmode='browse', height=6)
         self.rule_list.heading('operation', text='Remover tipo')
-        self.rule_list.heading('status', text='Situa��o')
+        self.rule_list.heading('status', text='Situação')
         self.rule_list.column('operation', width=190, minwidth=110, stretch=False, anchor='w')
         self.rule_list.column('status', width=83, minwidth=78, stretch=False, anchor='w')
         scrollbar = ttk.Scrollbar(listing, orient='vertical', command=self.rule_list.yview)
@@ -161,7 +161,7 @@ class App:
         footer = tk.Frame(self.root, bg=SURFACE, padx=20, pady=10, highlightthickness=1,
                           highlightbackground=LINE)
         footer.pack(side='bottom', fill='x')
-        self.export_button = ttk.Button(footer, text='Salvar c�pia ajustada', style='Primary.TButton',
+        self.export_button = ttk.Button(footer, text='Salvar cópia ajustada', style='Primary.TButton',
                                         command=self.export)
         self.export_button.pack(side='right')
         self.status = tk.StringVar()
@@ -199,13 +199,13 @@ class App:
         else:
             ignored = len(self.results) - ready
             if ready == 1:
-                apply_text = '1 ajuste ser� aplicado'
+                apply_text = '1 ajuste será aplicado'
             elif ready:
-                apply_text = f'{ready} ajustes ser�o aplicados'
+                apply_text = f'{ready} ajustes serão aplicados'
             else:
-                apply_text = 'Nenhum ajuste ser� aplicado'
+                apply_text = 'Nenhum ajuste será aplicado'
             skip_text = f'{ignored} sem ajuste'
-            status = f'{apply_text}  �  {skip_text}' if ignored else apply_text
+            status = f'{apply_text}  ·  {skip_text}' if ignored else apply_text
         self.status.set(status)
         self.export_button.configure(state='normal' if ready else 'disabled')
         self.show_rule()
@@ -229,15 +229,15 @@ class App:
         matches = [r for r in self.results if r.rule_index == index]
         result = matches[match_index] if matches else None
         change = result.change if result else None
-        label(frame, 'Todas as opera��es relacionadas', size=17, bold=True).grid(
+        label(frame, 'Todas as operações relacionadas', size=17, bold=True).grid(
             row=0, columnspan=2, sticky='w')
-        label(frame, 'A origem sai da c�pia. O valor dela � somado ao destino.',
+        label(frame, 'A origem sai da cópia. O valor dela é somado ao destino.',
               fg=MUTED, wraplength=480).grid(row=1, columnspan=2, sticky='w', pady=(2, 10))
 
         if matches:
             ready = sum(r.change is not None for r in matches)
-            choices = [f'{r.operation or "Sem correspond�ncia"} - {r.status}' for r in matches]
-            label(frame, f'{ready} ajuste(s) pronto(s) de {len(matches)} ocorr�ncia(s)', fg=MUTED).grid(
+            choices = [f'{r.operation or "Sem correspondência"} — {r.status}' for r in matches]
+            label(frame, f'{ready} ajuste(s) pronto(s) de {len(matches)} ocorrência(s)', fg=MUTED).grid(
                 row=4, columnspan=2, sticky='w', pady=(10, 2))
             selector = ttk.Combobox(frame, values=choices, state='readonly')
             selector.current(match_index)
@@ -258,10 +258,10 @@ class App:
 
     def explain_skip(self, result):
         reasons = {
-            'Origem e destino ausentes': 'Os dois tipos de linha est�o ausentes nesta opera��o.',
-            'Linha de origem ausente': 'A linha que seria removida est� ausente.',
-            'Linha de destino ausente': 'A linha que receberia o valor est� ausente.',
-            'Mais de uma origem ou destino': 'H� linhas repetidas para um dos tipos escolhidos.',
+            'Origem e destino ausentes': 'Os dois tipos de linha estão ausentes nesta operação.',
+            'Linha de origem ausente': 'A linha que seria removida está ausente.',
+            'Linha de destino ausente': 'A linha que receberia o valor está ausente.',
+            'Mais de uma origem ou destino': 'Há linhas repetidas para um dos tipos escolhidos.',
             'Conflito entre regras': 'Outra regra usa uma das mesmas linhas.',
         }
         return reasons.get(result.status, result.status)
@@ -338,11 +338,11 @@ class App:
 
         source = tk.StringVar(value=current.source if current else '')
         destination = tk.StringVar(value=current.destination if current else '')
-        label(form, 'Opera��o relacionada: correspond�ncia autom�tica', fg=MUTED,
+        label(form, 'Operação relacionada: correspondência automática', fg=MUTED,
               wraplength=440).pack(fill='x', pady=(8, 2))
         options = sorted(self.book.types.values(), key=str.casefold) if self.book else []
         source_box = self.rule_input(form, 'Remover a linha deste tipo', source, fg=RED, values=options)
-        target_box = self.rule_input(form, 'Somar o valor � linha deste tipo', destination, fg=TEAL, values=options)
+        target_box = self.rule_input(form, 'Somar o valor à linha deste tipo', destination, fg=TEAL, values=options)
 
         message = tk.StringVar()
         feedback = label(form, textvariable=message, bg=PAGE, fg=MUTED, padx=8, pady=7,
@@ -351,7 +351,7 @@ class App:
 
         def update_fields(*_):
             if not (source.get().strip() and destination.get().strip()):
-                message.set('Escolha os dois tipos. O v�nculo usa o mesmo c�digo automaticamente.')
+                message.set('Escolha os dois tipos. O vínculo usa o mesmo código automaticamente.')
                 return
             try:
                 rule = Rule(source.get(), destination.get())
@@ -359,7 +359,7 @@ class App:
                 message.set(str(error))
                 return
             if not self.book:
-                message.set('A regra ser� conferida em todas as opera��es ao abrir uma planilha.')
+                message.set('A regra será conferida em todas as operações ao abrir uma planilha.')
                 return
             rules = candidate_rules(rule)
             matches = [r for r in self.book.preview(rules) if r.rule_index == rule_index]
@@ -380,7 +380,7 @@ class App:
             key = (normalize(rule.source), normalize(rule.destination))
             if any((normalize(other.source), normalize(other.destination)) == key
                    for i, other in enumerate(self.rules) if i != rule_index):
-                messagebox.showwarning('Confira os campos', 'J� existe uma regra com esses tipos.', parent=dialog)
+                messagebox.showwarning('Confira os campos', 'Já existe uma regra com esses tipos.', parent=dialog)
                 return
             if self.commit_rules(candidate_rules(rule), rule_index):
                 dialog.destroy()
@@ -414,7 +414,7 @@ class App:
         if index is None:
             return
         rule = self.rules[index]
-        question = f'Excluir o ajuste "{rule.source}" em todas as opera��es?'
+        question = f'Excluir o ajuste “{rule.source}” em todas as operações?'
         if messagebox.askyesno('Excluir regra', question, parent=self.root):
             rules = self.rules.copy()
             del rules[index]
@@ -431,7 +431,7 @@ class App:
             return
         self.book = book
         self.file_title.set(book.path.name)
-        self.file_info.set(f'Aba {book.sheet.title}  �  Pr�via calculada')
+        self.file_info.set(f'Aba {book.sheet.title}  ·  Prévia calculada')
         self.refresh_rules(select=self.selected_index() or 0)
 
     def export(self):
@@ -446,8 +446,8 @@ class App:
         except Exception as error:
             messagebox.showerror('Falha ao salvar planilha', str(error), parent=self.root)
             return
-        self.status.set(f'C�pia salva em {Path(path).name}.')
-        messagebox.showinfo('Planilha ajustada', f'C�pia salva em\n{path}', parent=self.root)
+        self.status.set(f'Cópia salva em {Path(path).name}.')
+        messagebox.showinfo('Planilha ajustada', f'Cópia salva em\n{path}', parent=self.root)
 
     def run_update_task(self, name, action, background=False):
         def run():
@@ -459,7 +459,7 @@ class App:
         Thread(target=run, daemon=True).start()
 
     def check_update(self, background=True):
-        self.update.configure(state='disabled', text='Verificando.')
+        self.update.configure(state='disabled', text='Verificando…')
         self.run_update_task('check', newer_release, background)
 
     def handle_update(self):
@@ -467,9 +467,9 @@ class App:
             self.check_update(background=False)
             return
         tag = self.available_tag
-        if messagebox.askyesno('Atualiza��o dispon�vel',
-                               f'Baixar e abrir o instalador da vers�o {tag}?', parent=self.root):
-            self.update.configure(state='disabled', text='Baixando.')
+        if messagebox.askyesno('Atualização disponível',
+                               f'Baixar e abrir o instalador da versão {tag}?', parent=self.root):
+            self.update.configure(state='disabled', text='Baixando…')
             self.run_update_task('install', lambda: open_installer(tag))
 
     def read_update_events(self):
@@ -484,11 +484,11 @@ class App:
         if action == 'check':
             self.available_tag = value
             if not value and not background:
-                messagebox.showinfo('Atualiza��es', 'Nenhuma vers�o mais recente foi encontrada.', parent=self.root)
+                messagebox.showinfo('Atualizações', 'Nenhuma versão mais recente foi encontrada.', parent=self.root)
         if action == 'error' and not background:
-            messagebox.showerror('Falha na atualiza��o', value, parent=self.root)
+            messagebox.showerror('Falha na atualização', value, parent=self.root)
         self.update.configure(state='normal',
-                              text=f'Atualizar para {self.available_tag}' if self.available_tag else 'Buscar atualiza��o')
+                              text=f'Atualizar para {self.available_tag}' if self.available_tag else 'Buscar atualização')
         self.root.after(100, self.read_update_events)
 
 
@@ -519,4 +519,3 @@ if __name__ == '__main__':
         root.destroy()
     else:
         root.mainloop()
-

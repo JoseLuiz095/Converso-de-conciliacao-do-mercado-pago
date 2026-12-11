@@ -1,3 +1,4 @@
+Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -11,17 +12,14 @@ from openpyxl import load_workbook
 
 @dataclass(frozen=True)
 class Rule:
-    operation: str
     source: str
     destination: str
 
     def __post_init__(self):
-        for field in ('operation', 'source', 'destination'):
+        for field in ('source', 'destination'):
             object.__setattr__(self, field, getattr(self, field).strip())
-        if not re.fullmatch(r'[0-9]+', self.operation):
-            raise ValueError('Informe o número da Operação relacionada, apenas com dígitos.')
         if not self.source or not self.destination or normalize(self.source) == normalize(self.destination):
-            raise ValueError('Informe dois tipos de operação diferentes.')
+            raise ValueError('Informe dois tipos de opera��o diferentes.')
 
 
 def normalize(value):
@@ -30,9 +28,9 @@ def normalize(value):
 
 
 DEFAULT_RULES = (
-    Rule('185499455299', 'Tarifa de financiamento', 'Tarifa por vender no Mercado Livre'),
-    Rule('187849248547', 'Cancelamento de custo por absorção da tarifa parcelamento',
-         'Devolução por Compra Garantida'),
+    Rule('Tarifa de financiamento', 'Tarifa por vender no Mercado Livre'),
+    Rule('Cancelamento de custo por absor��o da tarifa parcelamento',
+         'Devolu��o por Compra Garantida'),
 )
 
 
@@ -53,6 +51,8 @@ class Result:
     rule: Rule
     status: str
     change: Change | None = None
+    operation: str = ""
+    rule_index: int = 0
 
 
 def money(cell):
@@ -60,10 +60,10 @@ def money(cell):
     raw = str(value).strip()
     if isinstance(value, str) and ',' in raw:
         if not re.fullmatch(r'[+-]?(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+),[0-9]{1,2}', raw):
-            raise ValueError('Valor inválido na linha ' + str(cell.row))
+            raise ValueError('Valor inv�lido na linha ' + str(cell.row))
         raw = raw.replace('.', '').replace(',', '.')
     if not re.fullmatch(r'[+-]?[0-9]{1,13}(?:\.[0-9]{1,2})?', raw):
-        raise ValueError('Valor monetário inválido na linha ' + str(cell.row))
+        raise ValueError('Valor monet�rio inv�lido na linha ' + str(cell.row))
     return Decimal(raw).quantize(Decimal('0.01'))
 
 
@@ -80,53 +80,61 @@ class WorksheetAdjustments:
             headers = [normalize(cell.value) for cell in sheet[1]]
             if required <= set(headers):
                 if any(headers.count(key) > 1 for key in required):
-                    raise ValueError(f'A aba {sheet.title} possui colunas obrigatórias duplicadas.')
+                    raise ValueError(f'A aba {sheet.title} possui colunas obrigat�rias duplicadas.')
                 candidates.append((sheet, {key: headers.index(key) + 1 for key in required}))
         if len(candidates) != 1:
-            raise ValueError('É necessária uma única aba com Operação relacionada, Tipo de operação e Valor na linha 1.')
+            raise ValueError('� necess�ria uma �nica aba com Opera��o relacionada, Tipo de opera��o e Valor na linha 1.')
         self.sheet, cols = candidates[0]
         self.value_column = cols['valor']
         self.types = {}
         self.rows = defaultdict(list)
+        self.operations_by_type = defaultdict(dict)
         for row in self.sheet.iter_rows(min_row=2):
             op = row[cols['operacao relacionada'] - 1].value
             kind = row[cols['tipo de operacao'] - 1].value
             if kind is not None:
                 kind_key = normalize(kind)
                 self.types.setdefault(kind_key, str(kind).strip())
-                if op is not None:
-                    self.rows[(str(op).strip(), kind_key)].append(row[0].row)
+                if op is not None and str(op).strip():
+                    operation = str(op).strip()
+                    self.rows[(operation, kind_key)].append(row[0].row)
+                    self.operations_by_type[kind_key][operation] = None
 
     def preview(self, rules):
         results = []
-        for rule in rules:
-            origin = self.rows.get((rule.operation, normalize(rule.source)), [])
-            destination = self.rows.get((rule.operation, normalize(rule.destination)), [])
-            if not origin and not destination:
-                results.append(Result(rule, 'Origem e destino ausentes'))
-            elif len(origin) > 1 or len(destination) > 1:
-                results.append(Result(rule, 'Mais de uma origem ou destino'))
-            elif not origin:
-                results.append(Result(rule, 'Linha de origem ausente'))
-            elif not destination:
-                results.append(Result(rule, 'Linha de destino ausente'))
-            else:
-                try:
-                    source_row, target_row = origin[0], destination[0]
-                    change = Change(source_row, target_row,
-                                    money(self.sheet.cell(source_row, self.value_column)),
-                                    money(self.sheet.cell(target_row, self.value_column)))
-                    if abs(change.total) >= Decimal('10000000000000'):
-                        raise ValueError('Total fora do limite de precisão do Excel')
-                    results.append(Result(rule, 'Pronta', change))
-                except ValueError as error:
-                    results.append(Result(rule, str(error)))
+        for index, rule in enumerate(rules):
+            source_key = normalize(rule.source)
+            destination_key = normalize(rule.destination)
+            operations = self.operations_by_type.get(source_key, {})
+            if not operations:
+                results.append(Result(rule, 'Linha de origem ausente', rule_index=index))
+                continue
+            for operation in operations:
+                origin = self.rows[(operation, source_key)]
+                destination = self.rows.get((operation, destination_key), [])
+                def result(status, change=None):
+                    return Result(rule, status, change, operation, index)
+                if len(origin) > 1 or len(destination) > 1:
+                    results.append(result('Mais de uma origem ou destino'))
+                elif not destination:
+                    results.append(result('Linha de destino ausente'))
+                else:
+                    try:
+                        source_row, target_row = origin[0], destination[0]
+                        change = Change(source_row, target_row,
+                                        money(self.sheet.cell(source_row, self.value_column)),
+                                        money(self.sheet.cell(target_row, self.value_column)))
+                        if abs(change.total) >= Decimal('10000000000000'):
+                            raise ValueError('Total fora do limite de precis�o do Excel')
+                        results.append(result('Pronta', change))
+                    except ValueError as error:
+                        results.append(result(str(error)))
 
         uses = Counter(row for result in results if result.change
                        for row in (result.change.source_row, result.change.destination_row))
         conflicts = {row for row, count in uses.items() if count > 1}
         return [
-            Result(result.rule, 'Conflito entre regras')
+            Result(result.rule, 'Conflito entre regras', operation=result.operation, rule_index=result.rule_index)
             if result.change and conflicts.intersection(
                 (result.change.source_row, result.change.destination_row)
             ) else result
@@ -136,7 +144,7 @@ class WorksheetAdjustments:
     def export(self, destination, results):
         destination = Path(destination).resolve()
         if destination == self.path or destination.suffix.lower() != '.xlsx':
-            raise ValueError('Escolha um novo arquivo .xlsx para a saída.')
+            raise ValueError('Escolha um novo arquivo .xlsx para a sa�da.')
         changes = [result.change for result in results if result.change]
         if not changes:
             raise ValueError('Nenhuma regra pode ser aplicada a esta planilha.')
@@ -146,11 +154,11 @@ class WorksheetAdjustments:
                 sheet._charts or sheet._images or self.workbook.defined_names or
                 any(tab.defined_names or any(cell.data_type == 'f' for row in tab for cell in row)
                     for tab in self.workbook.worksheets)):
-            raise ValueError('A exportação aceita planilhas de dados simples. Foram encontrados recursos que podem depender das linhas excluídas.')
+            raise ValueError('A exporta��o aceita planilhas de dados simples. Foram encontrados recursos que podem depender das linhas exclu�das.')
         try:
             with destination.open('xb') as output:
                 try:
-                    # Gravar em uma nova instância preserva a prévia para exportações subsequentes.
+                    # Gravar em uma nova inst�ncia preserva a pr�via para exporta��es subsequentes.
                     workbook = load_workbook(BytesIO(self.original), rich_text=True)
                     adjusted = workbook[sheet.title]
                     for change in changes:
@@ -169,4 +177,5 @@ class WorksheetAdjustments:
                     destination.unlink(missing_ok=True)
                     raise
         except FileExistsError as error:
-            raise ValueError('Já existe um arquivo com esse nome. Escolha outro nome para a saída.') from error
+            raise ValueError('J� existe um arquivo com esse nome. Escolha outro nome para a sa�da.') from error
+

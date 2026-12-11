@@ -1,0 +1,51 @@
+name: Publicar Ajustador Excel
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Conferir tag de publicação
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $version = python -c 'from version import VERSION; print(VERSION)'
+          if ($LASTEXITCODE -ne 0 -or $env:GITHUB_REF_NAME -cne "v$version") {
+            throw 'A tag deve corresponder à versão em version.py.'
+          }
+      - name: Instalar Inno Setup
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $compiler) -and -not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar Inno Setup.' }
+          }
+      - name: Testar e gerar instalador
+        shell: pwsh
+        run: .\build.ps1
+      - name: Disponibilizar instalador para teste
+        uses: actions/upload-artifact@v4
+        with:
+          name: Instalador-AjustadorExcel
+          path: installer/output/AjustadorExcel-Setup.exe*
+          if-no-files-found: error
+      - name: Publicar no GitHub Releases
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release create $env:GITHUB_REF_NAME 'installer/output/AjustadorExcel-Setup.exe' 'installer/output/AjustadorExcel-Setup.exe.sha256' --verify-tag --generate-notes --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar a versão no GitHub.' }

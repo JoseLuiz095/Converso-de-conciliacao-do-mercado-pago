@@ -18,7 +18,7 @@ class Rule:
         for field in ('source', 'destination'):
             object.__setattr__(self, field, getattr(self, field).strip())
         if not self.source or not self.destination or normalize(self.source) == normalize(self.destination):
-            raise ValueError('Informe dois tipos de opera��o diferentes.')
+            raise ValueError('Informe dois tipos de operação diferentes.')
 
 
 def normalize(value):
@@ -28,8 +28,8 @@ def normalize(value):
 
 DEFAULT_RULES = (
     Rule('Tarifa de financiamento', 'Tarifa por vender no Mercado Livre'),
-    Rule('Cancelamento de custo por absor��o da tarifa parcelamento',
-         'Devolu��o por Compra Garantida'),
+    Rule('Cancelamento de custo por absorção da tarifa parcelamento',
+         'Devolução por Compra Garantida'),
 )
 
 
@@ -59,10 +59,10 @@ def money(cell):
     raw = str(value).strip()
     if isinstance(value, str) and ',' in raw:
         if not re.fullmatch(r'[+-]?(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+),[0-9]{1,2}', raw):
-            raise ValueError('Valor inv�lido na linha ' + str(cell.row))
+            raise ValueError('Valor inválido na linha ' + str(cell.row))
         raw = raw.replace('.', '').replace(',', '.')
     if not re.fullmatch(r'[+-]?[0-9]{1,13}(?:\.[0-9]{1,2})?', raw):
-        raise ValueError('Valor monet�rio inv�lido na linha ' + str(cell.row))
+        raise ValueError('Valor monetário inválido na linha ' + str(cell.row))
     return Decimal(raw).quantize(Decimal('0.01'))
 
 
@@ -79,10 +79,10 @@ class WorksheetAdjustments:
             headers = [normalize(cell.value) for cell in sheet[1]]
             if required <= set(headers):
                 if any(headers.count(key) > 1 for key in required):
-                    raise ValueError(f'A aba {sheet.title} possui colunas obrigat�rias duplicadas.')
+                    raise ValueError(f'A aba {sheet.title} possui colunas obrigatórias duplicadas.')
                 candidates.append((sheet, {key: headers.index(key) + 1 for key in required}))
         if len(candidates) != 1:
-            raise ValueError('� necess�ria uma �nica aba com Opera��o relacionada, Tipo de opera��o e Valor na linha 1.')
+            raise ValueError('É necessária uma única aba com Operação relacionada, Tipo de operação e Valor na linha 1.')
         self.sheet, cols = candidates[0]
         self.value_column = cols['valor']
         self.types = {}
@@ -124,7 +124,7 @@ class WorksheetAdjustments:
                                         money(self.sheet.cell(source_row, self.value_column)),
                                         money(self.sheet.cell(target_row, self.value_column)))
                         if abs(change.total) >= Decimal('10000000000000'):
-                            raise ValueError('Total fora do limite de precis�o do Excel')
+                            raise ValueError('Total fora do limite de precisão do Excel')
                         results.append(result('Pronta', change))
                     except ValueError as error:
                         results.append(result(str(error)))
@@ -143,7 +143,7 @@ class WorksheetAdjustments:
     def export(self, destination, results):
         destination = Path(destination).resolve()
         if destination == self.path or destination.suffix.lower() != '.xlsx':
-            raise ValueError('Escolha um novo arquivo .xlsx para a sa�da.')
+            raise ValueError('Escolha um novo arquivo .xlsx para a saída.')
         changes = [result.change for result in results if result.change]
         if not changes:
             raise ValueError('Nenhuma regra pode ser aplicada a esta planilha.')
@@ -153,11 +153,11 @@ class WorksheetAdjustments:
                 sheet._charts or sheet._images or self.workbook.defined_names or
                 any(tab.defined_names or any(cell.data_type == 'f' for row in tab for cell in row)
                     for tab in self.workbook.worksheets)):
-            raise ValueError('A exporta��o aceita planilhas de dados simples. Foram encontrados recursos que podem depender das linhas exclu�das.')
+            raise ValueError('A exportação aceita planilhas de dados simples. Foram encontrados recursos que podem depender das linhas excluídas.')
         try:
             with destination.open('xb') as output:
                 try:
-                    # Gravar em uma nova inst�ncia preserva a pr�via para exporta��es subsequentes.
+                    # Gravar em uma nova instância preserva a prévia para exportações subsequentes.
                     workbook = load_workbook(BytesIO(self.original), rich_text=True)
                     adjusted = workbook[sheet.title]
                     for change in changes:
@@ -176,5 +176,4 @@ class WorksheetAdjustments:
                     destination.unlink(missing_ok=True)
                     raise
         except FileExistsError as error:
-            raise ValueError('J� existe um arquivo com esse nome. Escolha outro nome para a sa�da.') from error
-
+            raise ValueError('Já existe um arquivo com esse nome. Escolha outro nome para a saída.') from error

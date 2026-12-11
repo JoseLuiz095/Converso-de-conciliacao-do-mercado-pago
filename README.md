@@ -1,4 +1,3 @@
-Attempting to perform the InitializeDefaultDrives operation on the 'FileSystem' provider failed.
 # Ajustador Excel
 
 Aplicativo Windows para transferir o valor de uma linha para outra da mesma opera��o relacionada e excluir a linha de origem da c�pia ajustada. O processamento acontece no computador do usu�rio. O acesso ao GitHub serve para buscar vers�es do aplicativo.

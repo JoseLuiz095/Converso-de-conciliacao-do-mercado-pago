@@ -1,0 +1,1 @@
+window.AJUSTADOR_RULES_API = '';

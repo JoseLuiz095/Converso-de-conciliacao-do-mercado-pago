@@ -1,0 +1,10 @@
+[
+  {
+    "source": "Tarifa de financiamento",
+    "destination": "Tarifa por vender no Mercado Livre"
+  },
+  {
+    "source": "Cancelamento de custo por absorção da tarifa parcelamento",
+    "destination": "Devolução por Compra Garantida"
+  }
+]

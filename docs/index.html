@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Ajustador Excel Web</title>
 <style>
 :root{font-family:system-ui,sans-serif;color:#152d3e;background:#edf4f6;font-size:15px;--green:#075d53;--line:#d8e3e7;--muted:#456171}
@@ -27,6 +27,11 @@ button:disabled{cursor:default;opacity:.5}
 .rule{padding:13px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .rule p{margin:4px 0 7px}
 .rule b{color:var(--green)}
+.rules-status{margin:8px 0 12px;padding:9px 11px;border-radius:8px;background:#e7f3ef}
+.rules-status[data-draft="true"]{background:#fff1da;color:#6a4b0e}
+#draft-actions{display:grid;gap:8px;margin:9px 0 12px}
+#draft-actions a{color:var(--green);font-weight:650}
+#configuration-error{color:#80243a}
 .remove{color:#8b3448}
 #notice{padding:10px 12px;border-radius:8px;background:#e7f3ef;margin-top:12px;overflow-wrap:anywhere}
 #notice[data-error="true"]{background:#fcecf0;color:#80243a}
@@ -60,7 +65,16 @@ input,select{border:1px solid #9db3bd;border-radius:7px;padding:8px;color:inheri
 </section>
 <div class="grid">
 <section class="card" aria-labelledby="rules-heading">
-<div class="bar"><h2 id="rules-heading">Regras</h2><button type="button" id="add">Nova regra</button></div>
+<div class="bar"><h2 id="rules-heading">Regras</h2><button type="button" id="manage" disabled>Editar regras</button></div>
+<p id="rules-status" class="rules-status" role="status">Carregando regras publicadas…</p>
+<p id="configuration-error" role="alert" hidden></p>
+<div id="draft-actions" hidden>
+<div class="bar"><button type="button" id="add">Nova regra</button><button type="button" id="download-rules">Baixar regras.json</button></div>
+<small>Para publicar o rascunho, substitua <code>docs/regras.json</code> no GitHub pelo arquivo baixado e aguarde o deploy.</small>
+<a href="https://github.com/JoseLuiz095/Converso-de-conciliacao-do-mercado-pago/edit/main/docs/regras.json" target="_blank" rel="noopener noreferrer">Abrir arquivo no GitHub</a>
+<button type="button" id="reset-draft">Recomeçar com as regras publicadas</button>
+</div>
+<button type="button" id="reload-rules" hidden>Recarregar regras</button>
 <p class="muted">O valor da linha removida é somado à outra linha da mesma operação relacionada.</p>
 <div id="rules"></div>
 </section>
@@ -244,14 +258,116 @@ function exportWorkbook(book,results) {
   return {...book.workbook,Sheets:{...book.workbook.Sheets,[book.name]:sheet}};
 }
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el=>[el.id,el]));
-const storageKey = 'ajustadorExcelWeb.rules.v1';
 const pageSize = 30;
 let book = null, fileName = '', results = [], ruleIndex = -1, page = 0, reading = 0;
-let rules = defaults;
+const storageKey = 'ajustadorExcelWeb.rules.v1';
+const draftKey = 'ajustadorExcelWeb.ruleDraft.v2';
+const online = ['http:', 'https:'].includes(location.protocol);
+let published = defaults, rules = defaults, draft = null, editing = false, readyToProcess = !online, loadingRules = false;
+let storageFailure = false;
+
+function validateRules(value) {
+  if (!Array.isArray(value) || value.length > 100) throw Error('Use uma lista com até 100 regras.');
+  const seen = new Set();
+  return value.map(item=>{
+    if (typeof item?.source !== 'string' || typeof item?.destination !== 'string') throw Error('Cada regra precisa ter source e destination.');
+    const source=item.source.trim(),destination=item.destination.trim();
+    const from=normalize(source),to=normalize(destination);
+    const key=JSON.stringify([from,to]);
+    if (!from || !to || from===to || source.length>240 || destination.length>240 || seen.has(key)) {
+      throw Error('Há uma regra repetida ou com tipos inválidos no arquivo.');
+    }
+    seen.add(key);
+    return {source,destination};
+  });
+}
+function signature(value) {return JSON.stringify(value);}
 try {
-  const saved = JSON.parse(localStorage.getItem(storageKey));
-  if (Array.isArray(saved) && saved.every(r=>typeof r?.source==='string' && typeof r?.destination==='string')) rules=saved;
+  const stored = JSON.parse(localStorage.getItem(draftKey));
+  const legacy = JSON.parse(localStorage.getItem(storageKey));
+  if (stored && typeof stored.base==='string') draft={base:stored.base,rules:validateRules(stored.rules)};
+  else if (Array.isArray(legacy) && signature(legacy)!==signature(defaults)) draft={base:signature(defaults),rules:validateRules(legacy)};
 } catch {}
+function persistDraft() {
+  try {localStorage.setItem(draftKey,JSON.stringify(draft));storageFailure=false;}
+  catch {storageFailure=true;}
+}
+function renderConfiguration() {
+  const stale = editing && draft.base!==signature(published);
+  ui.manage.disabled=!readyToProcess || loadingRules;
+  ui.manage.textContent=editing?'Voltar às regras publicadas':draft?'Abrir rascunho':'Editar regras';
+  ui['draft-actions'].hidden=!editing;
+  ui['download-rules'].disabled=stale || !readyToProcess || loadingRules;
+  ui['reset-draft'].hidden=!stale;
+  ui['reload-rules'].hidden=!online;
+  ui['reload-rules'].disabled=loadingRules;
+  ui['rules-status'].dataset.draft=String(editing);
+  if (loadingRules) ui['rules-status'].textContent='Carregando regras publicadas…';
+  else if (!readyToProcess) ui['rules-status'].textContent='Regras compartilhadas indisponíveis.';
+  else if (editing) {
+    ui['rules-status'].textContent=stale
+      ? 'As regras publicadas mudaram desde a criação do rascunho. Confira suas alterações e recomece com a lista atual antes de publicar.'
+      : 'Rascunho deste navegador. As alterações só chegam aos usuários depois da publicação.';
+    if (storageFailure) ui['rules-status'].textContent+=' O navegador não salvou o rascunho localmente.';
+  } else {
+    ui['rules-status'].textContent=online
+      ? published.length+' regras publicadas para todos os usuários.'
+      : 'Arquivo local de demonstração. Abra o site publicado para carregar as regras compartilhadas.';
+    if (draft) ui['rules-status'].textContent+=' Há um rascunho neste navegador.';
+  }
+}
+function displayRules() {
+  rules=editing?draft.rules:published;
+  renderConfiguration();
+  renderRules();
+  refresh();
+}
+ui.manage.addEventListener('click',()=>{
+  if (!editing && !draft) draft={base:signature(published),rules:[...published]};
+  editing=!editing;
+  displayRules();
+});
+ui['reset-draft'].addEventListener('click',()=>{
+  if (!confirm('Descartar o rascunho deste navegador e copiar as regras publicadas?')) return;
+  draft={base:signature(published),rules:[...published]};
+  persistDraft();
+  displayRules();
+});
+ui['download-rules'].addEventListener('click',()=>{
+  if (!editing || !readyToProcess || draft.base!==signature(published)) return;
+  const blob=new Blob([JSON.stringify(draft.rules,null,2)+'\n'],{type:'application/json'});
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;link.download='regras.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+async function loadPublished() {
+  if (!online || loadingRules) return;
+  loadingRules=true;
+  readyToProcess=false;
+  ui['configuration-error'].hidden=true;
+  displayRules();
+  try {
+    const response=await fetch('./regras.json',{cache:'no-store'});
+    if (!response.ok) throw Error('HTTP '+response.status);
+    published=validateRules(await response.json());
+    if (draft && signature(draft.rules)===signature(published)) {
+      draft=null;editing=false;
+      try {localStorage.removeItem(draftKey);localStorage.removeItem(storageKey);} catch {}
+    }
+    readyToProcess=true;
+  } catch(error) {
+    ui['configuration-error'].textContent='Falha ao carregar regras.json. Confira a publicação no GitHub e use Recarregar regras. '+error.message;
+    ui['configuration-error'].hidden=false;
+  } finally {
+    loadingRules=false;
+    displayRules();
+  }
+}
+ui['reload-rules'].addEventListener('click',loadPublished);
 
 function notice(message,error=false) {
   ui.notice.textContent=message;
@@ -271,6 +387,7 @@ function button(text,handler) {
 }
 function renderRules() {
   ui.rules.replaceChildren();
+  if (!readyToProcess && !editing) return;
   if (!rules.length) ui.rules.append(element('p','Cadastre uma regra para conferir a planilha.','muted'));
   rules.forEach((rule,index)=>{
     const panel=element('div','','rule');
@@ -279,7 +396,7 @@ function renderRules() {
     const destination=element('p','');
     destination.append(element('b','Somar em '),document.createTextNode(rule.destination));
     const controls=element('div','','bar');
-    controls.append(button('Editar',()=>edit(index)),button('Excluir',()=>{
+    if (editing) controls.append(button('Editar',()=>edit(index)),button('Excluir',()=>{
       if (!confirm('Excluir a regra de '+rule.source+'?')) return;
       rules=rules.filter((_,i)=>i!==index);
       rulesChanged();
@@ -289,11 +406,9 @@ function renderRules() {
   });
 }
 function rulesChanged() {
-  let saved=true;
-  try {localStorage.setItem(storageKey,JSON.stringify(rules));} catch {saved=false;}
-  renderRules();
-  refresh();
-  if (!saved) notice(ui.notice.textContent+' As regras só serão mantidas enquanto esta página estiver aberta.');
+  draft.rules=rules;
+  persistDraft();
+  displayRules();
 }
 function edit(index=-1) {
   ruleIndex=index;
@@ -311,7 +426,8 @@ ui['rule-form'].addEventListener('submit',event=>{
   const source=ui.source.value.trim(),destination=ui.destination.value.trim();
   const sourceKey=normalize(source),destinationKey=normalize(destination);
   let message='';
-  if (!sourceKey || !destinationKey || sourceKey===destinationKey) message='Informe dois tipos de operação diferentes.';
+  if (ruleIndex<0 && rules.length>=100) message='O limite é de 100 regras.';
+  else if (!sourceKey || !destinationKey || sourceKey===destinationKey) message='Informe dois tipos de operação diferentes.';
   else if (rules.some((rule,index)=>index!==ruleIndex && normalize(rule.source)===sourceKey && normalize(rule.destination)===destinationKey))
     message='Esta regra já está cadastrada.';
   if (message) {
@@ -348,12 +464,14 @@ function renderPreview() {
   }));
 }
 function refresh() {
-  results=book?calculate(book,rules):[];
+  results=book&&readyToProcess?calculate(book,rules):[];
   const ready=results.filter(result=>!result.status).length;
   page=0;
   ui.save.disabled=!ready;
   ui.filename.textContent=book?fileName+' · Aba '+book.name:'Selecione um arquivo .xlsx';
-  notice(book?ready+' prontas para aplicar · '+(results.length-ready)+' ignoradas':'A planilha é processada neste navegador.');
+  notice(!readyToProcess?'A aplicação das regras aguarda o carregamento da lista compartilhada.'
+    :book?ready+' prontas para aplicar · '+(results.length-ready)+' ignoradas'+(editing?' · Prévia do rascunho':'')
+    :'A planilha é processada neste navegador.');
   renderPreview();
 }
 
@@ -394,7 +512,8 @@ ui.save.addEventListener('click',()=>{
     notice('Download da cópia ajustada solicitado ao navegador.');
   } catch(error) {notice('Falha ao gerar a cópia. '+error.message,true);}
 });
-renderRules();refresh();
+displayRules();
+if (online) loadPublished();
 
 </script>
 </body>
